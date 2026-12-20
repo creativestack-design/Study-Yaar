@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Study Yaar - Focus Guard",
+  "version": "3.2.0",
+  "description": "100% local Focus Guard, optional Productive vs. Useless Screen Time tracker & floating mini-timer overlay for Study Yaar.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "tabs",
+    "storage",
+    "scripting",
+    "alarms"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "action": {
+    "default_title": "Study Yaar - Focus Guard",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://study-yaar.vercel.app/*",
+        "https://study-with-sakhi.vercel.app/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*",
+        "https://*.usercontent.goog/*",
+        "https://*.vercel.app/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "overlay.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_end"
+    }
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}

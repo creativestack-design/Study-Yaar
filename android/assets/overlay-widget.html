@@ -1,0 +1,1489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  html,body{
+    margin:0;padding:0;background:transparent !important;
+    width:100%;height:100%;overflow:hidden;
+    user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:none;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  #ov-scaler{
+    position:fixed;left:0;top:0;
+    width:336px;height:228px;
+    transform-origin:0 0;
+    transform:scale(var(--ov-scale, 1));
+    will-change:transform;
+    background:transparent !important;
+  }
+  #ov-scaler.is-smooth{
+    transition:transform .14s ease-out;
+  }
+
+  .root{
+    background:transparent !important;
+    --outline:#29141C;
+    --pill-bg:#FFF5E8; --pill-ink:#2E1814;
+    --badge-bg:#F3D9BC; --badge-ink:#5A2D18;
+    --btn-bg:#8E4A32; --btn-ink:#FFFDF9;
+    --clock-ink:#FFFDF9;
+    --accent:#E68A5C; --accent-hi:#FFD7B8;
+    --lotus-outer:#F8BBD0; --lotus-center:#F48FB1;
+    position:relative;width:336px;height:228px;
+    padding:26px 8px 6px 4px;
+    display:flex;align-items:flex-end;gap:4px;
+    font-family:'Fredoka','Nunito','Segoe UI',system-ui,-apple-system,sans-serif;
+    pointer-events:auto;
+    contain:layout style;
+  }
+  .root.is-dragging #ov-char{animation-play-state:paused !important}
+  .root.is-hidden,.root.is-hidden *{animation-play-state:paused !important}
+
+  .root[data-mode="focus"]{
+    --pill-bg:#FFE3EC; --pill-ink:#3A1220;
+    --badge-bg:#FFBCD2; --badge-ink:#7A0D35;
+    --btn-bg:#C91E5A; --btn-ink:#FFFDF9;
+    --accent:#FF4D88; --accent-hi:#FFB5CE;
+    --lotus-outer:#FF9EB8; --lotus-center:#FF6D96;
+  }
+  .root[data-mode="break"]{
+    --pill-bg:#E0F2FF; --pill-ink:#122E4D;
+    --badge-bg:#B8DEFF; --badge-ink:#12457D;
+    --btn-bg:#2768B5; --btn-ink:#FFFDF9;
+    --accent:#4AA0FF; --accent-hi:#B8DCFF;
+    --lotus-outer:#9CCBFF; --lotus-center:#5FA4F5;
+  }
+  .root[data-guard="angry"]{
+    --pill-bg:#FFD7D4; --pill-ink:#5C1016;
+    --badge-bg:#FFB0AA; --badge-ink:#7A0F17;
+    --btn-bg:#C92A30; --btn-ink:#FFFDF9;
+    --accent:#FF444A; --accent-hi:#FFB4B7;
+  }
+  .root[data-alarm="1"]{
+    --pill-bg:#FFE2D0; --pill-ink:#4E1A0E;
+    --badge-bg:#FFC0A1; --badge-ink:#7A230D;
+    --accent:#FF6D3B; --accent-hi:#FFD0BC;
+  }
+
+  /* =========================================================================
+     ULTRA-LIGHTWEIGHT LOW-END GPU ANIMATIONS (Android 13 / 2-4GB RAM Safe!)
+     Animates ONLY the single GPU-cached #ov-char bitmap layer — ZERO per-frame
+     inner-SVG path re-rasterization and ZERO filter:drop-shadow passes!
+     ========================================================================= */
+  @keyframes gpuBreathe{
+    0%,100%{transform:translate3d(0,0,0) scale(1)}
+    50%{transform:translate3d(0,-3.5px,0) scale(1.014,1.018)}
+  }
+  @keyframes gpuFocusBob{
+    0%,100%{transform:translate3d(0,0,0) rotate(-.8deg)}
+    50%{transform:translate3d(0,-3px,0) rotate(.9deg)}
+  }
+  @keyframes gpuVibeBounce{
+    0%,100%{transform:translate3d(0,0,0) rotate(-1.8deg) scale(1)}
+    25%{transform:translate3d(0,-5.5px,0) rotate(0deg) scale(1.02,.98)}
+    50%{transform:translate3d(0,.5px,0) rotate(1.8deg) scale(.99,1.01)}
+    75%{transform:translate3d(0,-5.5px,0) rotate(0deg) scale(1.02,.98)}
+  }
+  @keyframes gpuAngryShake{
+    0%,100%{transform:translate3d(0,0,0) rotate(0deg)}
+    15%{transform:translate3d(-4px,-2px,0) rotate(-2.2deg)}
+    30%{transform:translate3d(4px,1px,0) rotate(2.2deg)}
+    45%{transform:translate3d(-3.5px,-2px,0) rotate(-1.8deg)}
+    60%{transform:translate3d(3.5px,1px,0) rotate(1.8deg)}
+    75%{transform:translate3d(-2px,0,0) rotate(-1deg)}
+  }
+  @keyframes ovCharBoing{
+    0%{transform:translate3d(0,0,0) scale(1)}
+    30%{transform:translate3d(0,-10px,0) scale(1.06,.94)}
+    62%{transform:translate3d(0,2px,0) scale(.96,1.04)}
+    100%{transform:translate3d(0,0,0) scale(1)}
+  }
+  @keyframes ovCharSip{
+    0%,100%{transform:translate3d(0,0,0) rotate(0deg)}
+    30%{transform:translate3d(0,-6px,0) rotate(-4deg)}
+    65%{transform:translate3d(0,-3px,0) rotate(4deg)}
+  }
+
+  .char-wrap{
+    position:relative;flex:none;width:122px;height:196px;
+    display:flex;align-items:flex-end;justify-content:center;
+  }
+  #ov-char{
+    width:122px;height:196px;display:grid;place-items:center;
+    background:transparent;border:none;cursor:pointer;overflow:visible;
+    will-change:transform;
+    transform:translateZ(0);
+    animation:gpuBreathe 3.2s ease-in-out infinite;
+  }
+  .root[data-mode="focus"]:not([data-guard="angry"]) #ov-char{
+    animation:gpuFocusBob 3.4s ease-in-out infinite;
+  }
+  .root[data-guard="vibe"] #ov-char,
+  .root[data-mode="break"]:not([data-guard="angry"]) #ov-char{
+    animation:gpuVibeBounce 1.45s ease-in-out infinite;
+  }
+  .root[data-guard="angry"] #ov-char{
+    animation:gpuAngryShake .44s linear infinite;
+  }
+  #ov-char.is-boing{animation:ovCharBoing .34s ease-out !important}
+  #ov-char.is-sip{animation:ovCharSip .46s ease-out !important}
+
+  #ov-char svg{
+    width:122px;height:196px;display:block;overflow:visible;
+    shape-rendering:optimizeSpeed;
+  }
+
+  /* ================= PEAK MINI TIMER COLUMN ================= */
+  .info{
+    flex:1;min-width:0;height:188px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:7px;padding-bottom:6px;
+  }
+  .name-pill{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:4px 9px 4px 8px;
+    background:var(--pill-bg);color:var(--pill-ink);
+    border:2.2px solid var(--outline);border-radius:999px;
+    font-size:14px;font-weight:800;line-height:1;
+    box-shadow:0 3px 0 rgba(20,8,14,.36);
+    max-width:194px;
+  }
+  .name-pill #ov-kind{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+  .name-pill .np-lotus{width:18px;height:14px;flex:none;display:block}
+  .name-pill .np-lotus .lo{fill:var(--lotus-outer);stroke:var(--outline)}
+  .name-pill .np-lotus .lc{fill:var(--lotus-center);stroke:var(--outline)}
+  .mode-chip{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:2px 6px;border-radius:999px;
+    background:var(--badge-bg);color:var(--badge-ink);
+    font-size:9.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;
+    flex:none;
+  }
+  .mode-dot{
+    width:6px;height:6px;border-radius:50%;flex:none;background:var(--accent);
+  }
+
+  .clock-wrap{
+    display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;
+  }
+  #ov-clock{
+    font-size:43px;font-weight:900;line-height:.92;letter-spacing:.03em;
+    font-variant-numeric:tabular-nums;color:var(--clock-ink);
+    -webkit-text-stroke:5.5px var(--outline);paint-order:stroke fill;
+    text-shadow:0 3px 0 rgba(20,8,14,.5);
+    cursor:pointer;
+  }
+
+  .prog-track{
+    width:160px;height:8px;border-radius:999px;
+    background:rgba(34,15,22,.85);
+    border:1.8px solid var(--outline);
+    padding:1px;overflow:hidden;
+  }
+  #ov-prog-fill{
+    height:100%;width:0%;border-radius:999px;
+    background:var(--accent);
+    transition:width .35s linear;
+  }
+
+  .btns{
+    display:flex;align-items:center;justify-content:center;
+    gap:6px;width:100%;flex-wrap:nowrap;
+  }
+  button{
+    font:inherit;font-size:12.5px;font-weight:800;line-height:1;
+    height:34px;padding:0 11px;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    border:2.2px solid var(--outline);border-radius:999px;
+    cursor:pointer;white-space:nowrap;
+    box-shadow:0 3px 0 rgba(20,8,14,.4);
+  }
+  button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(20,8,14,.4)}
+
+  #ov-play{background:var(--btn-bg);color:var(--btn-ink);min-width:82px}
+  #ov-play svg{width:11px;height:11px;flex:none;display:block;fill:currentColor}
+  #ov-water{background:#FFF8EE;color:#2E1814;min-width:72px}
+  #ov-water svg{width:12px;height:14px;flex:none;display:block}
+  #ov-water.is-ringing{background:#2768B5;color:#FFFDF8;border-color:#0F2744}
+  #ov-pose{background:#F7E9D6;color:#2E1814;width:34px;min-width:34px;padding:0;font-size:14.5px}
+  #ov-pose.is-alt{background:#DCEEFF;color:#142E4C}
+  #ov-alarm-stop{flex:1;background:#D44B32;color:#FFFDF8;border-color:#4A1A11}
+  #ov-alarm-stop[hidden],#ov-play[hidden]{display:none}
+
+  #ov-site{
+    max-width:190px;font-size:10.5px;font-weight:800;line-height:1.15;
+    padding:3px 9px;border-radius:999px;border:1.8px solid var(--outline);
+    background:rgba(28,16,22,.9);color:#FFF8EE;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  #ov-site[hidden]{display:none}
+  #ov-site.is-study{background:#E3F8EA;border-color:#1B5A31;color:#144625}
+  #ov-site.is-useless{background:#FFE4E6;border-color:#9C1D24;color:#781319}
+  #ov-site.is-music{background:#E2F1FF;border-color:#1D5392;color:#143C6E}
+
+  /* Compact XS responsive mode (< 74% scale) */
+  .root[data-size="xs"] .btn-lbl,
+  .root[data-size="xs"] .mode-chip{display:none}
+  .root[data-size="xs"] #ov-play{min-width:44px;width:44px;padding:0}
+  .root[data-size="xs"] #ov-play svg{width:14px;height:14px}
+  .root[data-size="xs"] #ov-water{min-width:44px;width:44px;padding:0}
+  .root[data-size="xs"] #ov-water svg{width:15px;height:17px}
+  .root[data-size="xs"] #ov-pose{min-width:40px;width:40px;font-size:16px}
+  .root[data-size="xs"] #ov-clock{font-size:47px}
+  .root[data-size="xs"] .prog-track{width:148px;height:9px}
+
+  .top-chrome{position:absolute;top:2px;right:4px;z-index:20;display:flex;align-items:center;gap:4px}
+  .top-chrome button{
+    width:24px;height:24px;min-width:24px;padding:0;
+    border-radius:999px;border:2px solid var(--outline);
+    background:rgba(30,16,24,.84);color:#FFF8EE;
+    font-size:12px;font-weight:900;box-shadow:0 2px 0 rgba(0,0,0,.3);opacity:.84;
+  }
+
+  #ov-grip{
+    position:absolute;right:2px;bottom:2px;z-index:22;
+    width:22px;height:22px;border-radius:8px;
+    background:rgba(30,16,24,.58);border:1.6px solid rgba(255,248,238,.52);
+    display:grid;place-items:center;pointer-events:none;opacity:.74;
+  }
+  #ov-grip svg{width:12px;height:12px;display:block;stroke:#FFF8EE;stroke-width:2.1;stroke-linecap:round}
+  .root.is-resizing #ov-grip{opacity:1;background:var(--btn-bg);border-color:#FFFDF9}
+
+  #ov-size-hud{
+    position:absolute;left:50%;top:4px;z-index:35;pointer-events:none;
+    transform:translateX(-50%);
+    padding:3px 10px;border-radius:999px;
+    background:rgba(28,16,22,.92);color:#FFF8EE;
+    border:1.8px solid rgba(255,248,238,.45);
+    font-size:11.5px;font-weight:900;opacity:0;
+    transition:opacity .14s ease;
+  }
+  #ov-size-hud.is-show{opacity:1}
+
+  #ov-bubble{
+    position:absolute;left:8px;top:2px;z-index:30;pointer-events:none;
+    max-width:232px;width:max-content;
+    display:inline-flex;align-items:center;gap:5px;
+    padding:5px 10px;white-space:normal;word-break:break-word;
+    background:#FFF8EE;border:2px solid var(--outline);
+    border-radius:14px;box-shadow:0 3px 8px rgba(0,0,0,.3);
+    font-size:11.5px;font-weight:800;line-height:1.22;color:#2E1814;
+    opacity:0;transition:opacity .16s ease;
+  }
+  #ov-bubble.is-show{opacity:1}
+  #ov-bubble.is-angry{background:#FFF1EF;border-color:#A82C32;color:#6E1419}
+  #ov-bubble.is-angry .pb-lotus{display:none}
+  #ov-bubble.is-angry .pb-anger{display:inline-block}
+  #ov-bubble.is-chill{background:#EFF7FF;border-color:#2D6CB5;color:#18385E}
+  #ov-bubble .pb-lotus{width:14px;height:12px;flex:none;display:block}
+  #ov-bubble .pb-lotus .lo{fill:var(--lotus-outer);stroke:var(--outline)}
+  #ov-bubble .pb-lotus .lc{fill:var(--lotus-center);stroke:var(--outline)}
+  #ov-bubble .pb-anger{display:none;flex:none;font-size:12px;line-height:1}
+</style>
+</head>
+<body>
+<div id="ov-scaler">
+  <div class="root" id="ov-root" data-mode="idle" data-guard="normal" data-size="md">
+    <div id="ov-size-hud">100%</div>
+    <div class="top-chrome">
+      <button type="button" id="ov-resize" title="Cycle size (XS / S / M / L)">⤢</button>
+      <button type="button" id="ov-popout" title="Open Study Yaar">↗</button>
+      <button type="button" id="ov-close" title="Close widget">×</button>
+    </div>
+
+    <div id="ov-bubble" role="status">
+      <span class="pb-anger">💢</span>
+      <svg class="pb-lotus" viewBox="0 0 38 32">
+        <path class="lo" d="M18.5 22.5 C11.5 22 6.5 17.5 4.8 11.5 C9.8 11.8 14.8 15.2 18.5 22.5 Z" stroke-width="2" stroke-linejoin="round"/>
+        <path class="lo" d="M19.5 22.5 C26.5 22 31.5 17.5 33.2 11.5 C28.2 11.8 23.2 15.2 19.5 22.5 Z" stroke-width="2" stroke-linejoin="round"/>
+        <path class="lc" d="M19 3 C14.8 8.6 14.5 16.5 19 22.6 C23.5 16.5 23.2 8.6 19 3 Z" stroke-width="2.1" stroke-linejoin="round"/>
+      </svg>
+      <span id="ov-bubble-txt">Hare Krishna!</span>
+    </div>
+
+    <div class="char-wrap">
+      <div id="ov-char" role="button" tabindex="0"></div>
+    </div>
+
+    <div class="info">
+      <div class="name-pill">
+        <svg class="np-lotus" viewBox="0 0 38 30">
+          <path class="lo" d="M17.5 23 C9.5 23 4 19 2.5 14.5 C8.5 14.5 13.5 17.5 17.5 23 Z" stroke-width="2.1" stroke-linejoin="round"/>
+          <path class="lo" d="M20.5 23 C28.5 23 34 19 35.5 14.5 C29.5 14.5 24.5 17.5 20.5 23 Z" stroke-width="2.1" stroke-linejoin="round"/>
+          <path class="lc" d="M19 3.5 C14.5 9.5 14.5 17 19 23.2 C23.5 17 23.5 9.5 19 3.5 Z" stroke-width="2.2" stroke-linejoin="round"/>
+          <circle cx="19" cy="19.5" r="2.2" fill="#F9C94E" stroke="#29141C" stroke-width="1.3"/>
+        </svg>
+        <span id="ov-kind">Sakhi</span>
+        <span class="mode-chip"><span class="mode-dot"></span><span id="ov-mode-txt">IDLE</span></span>
+      </div>
+
+      <div class="clock-wrap">
+        <div id="ov-clock" title="Tap to start or pause">25:00</div>
+        <div class="prog-track" aria-hidden="true">
+          <div id="ov-prog-fill"></div>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button type="button" id="ov-alarm-stop" hidden>🔔 <span class="btn-lbl">Stop</span></button>
+        <button type="button" id="ov-play">
+          <svg id="ov-ico-play" viewBox="0 0 12 12"><path d="M2.4 1.4L10.6 6L2.4 10.6Z"/></svg>
+          <svg id="ov-ico-pause" viewBox="0 0 12 12" style="display:none"><rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/></svg>
+          <span class="btn-lbl" id="ov-play-lbl">Start</span>
+        </button>
+        <button type="button" id="ov-water" title="Log water">
+          <svg viewBox="0 0 14 16"><path d="M7 1.2C7 1.2 12.2 7 12.2 10.2C12.2 13 9.9 15 7 15C4.1 15 1.8 13 1.8 10.2C1.8 7 7 1.2 7 1.2Z" fill="#4BA7F5" stroke="#29141C" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 10.3C5 11.4 5.7 12.2 6.6 12.5" stroke="#FFFDF9" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+          <span class="btn-lbl" id="ov-wtxt">Drink</span>
+        </button>
+        <button type="button" id="ov-pose" title="Change companion pose">📖</button>
+      </div>
+
+      <div id="ov-site" hidden></div>
+    </div>
+
+    <div id="ov-grip" aria-hidden="true">
+      <svg viewBox="0 0 14 14" fill="none">
+        <line x1="5" y1="12" x2="12" y2="5"/>
+        <line x1="9" y1="12" x2="12" y2="9"/>
+      </svg>
+    </div>
+  </div>
+</div>
+<script id="fg-engine">
+
+/* === Study Yaar Audited Universal Focus Guard Engine (v2.5.0) === */
+window.StudyYaarFocusGuardEngine = (function() {
+  'use strict';
+  const SAKHI_TABS = new Set();
+const NEUTRAL_PREFIXES = [
+  'chrome://', 'brave://', 'edge://', 'opera://', 'vivaldi://',
+  'about:', 'chrome-extension://', 'moz-extension://', 'devtools://'
+];
+
+const MUSIC_HOST_SET = new Set([
+  'spotify.com', 'open.spotify.com', 'music.youtube.com', 'soundcloud.com',
+  'music.apple.com', 'jiosaavn.com', 'saavn.com', 'gaana.com', 'wynk.in',
+  'pandora.com', 'tidal.com', 'deezer.com', 'bandcamp.com', 'last.fm',
+  'shazam.com', 'mixcloud.com', 'audiomack.com', 'pocketcasts.com',
+  'tunein.com', 'radio.garden', 'lofi.cafe', 'imissmycafe.com',
+  'poolsuite.net', 'hungama.com', 'ultimate-guitar.com', 'songsterr.com',
+  'genius.com', 'azlyrics.com', 'musixmatch.com', 'fmstream.org',
+  'iheart.com', 'audible.com', 'anghami.com'
+]);
+
+const MUSIC_HOST_KEYWORDS = ['bitchord', 'lofi', 'jiosaavn', 'soundcloud'];
+
+const STUDY_HOST_SET = new Set([
+  'github.com', 'gitlab.com', 'bitbucket.org', 'stackoverflow.com',
+  'stackexchange.com', 'superuser.com', 'serverfault.com', 'askubuntu.com',
+  'developer.mozilla.org', 'mdn.dev', 'w3schools.com', 'geeksforgeeks.org',
+  'leetcode.com', 'hackerrank.com', 'codeforces.com', 'codechef.com',
+  'atcoder.jp', 'exercism.org', 'freecodecamp.org', 'codecademy.com',
+  'devdocs.io', 'roadmap.sh', 'cppreference.com', 'docs.python.org',
+  'python.org', 'nodejs.org', 'react.dev', 'nextjs.org', 'vuejs.org',
+  'angular.dev', 'svelte.dev', 'tailwindcss.com', 'typescriptlang.org',
+  'rust-lang.org', 'go.dev', 'kotlinlang.org', 'dart.dev', 'flutter.dev',
+  'replit.com', 'codesandbox.io', 'stackblitz.com', 'codepen.io',
+  'vercel.com', 'netlify.com', 'supabase.com', 'firebase.google.com',
+  'cloud.google.com', 'aws.amazon.com', 'learn.microsoft.com', 'docker.com',
+  'coursera.org', 'edx.org', 'udemy.com', 'khanacademy.org', 'brilliant.org',
+  'ocw.mit.edu', 'mit.edu', 'stanford.edu', 'harvard.edu', 'nptel.ac.in',
+  'swayam.gov.in', 'unacademy.com', 'pw.live', 'physicswallah.live',
+  'byjus.com', 'vedantu.com', 'toppr.com', 'allen.ac.in', 'aakash.ac.in',
+  'embibe.com', 'doubtnut.com', 'sarthaks.com', 'ncert.nic.in', 'cbse.gov.in',
+  'chegg.com', 'quizlet.com', 'ankiweb.net', 'duolingo.com', 'memrise.com',
+  'scholar.google.com', 'arxiv.org', 'pubmed.ncbi.nlm.nih.gov',
+  'researchgate.net', 'ieee.org', 'acm.org', 'springer.com',
+  'sciencedirect.com', 'jstor.org', 'nature.com', 'wikipedia.org',
+  'wikimedia.org', 'wiktionary.org', 'britannica.com', 'wolframalpha.com',
+  'desmos.com', 'geogebra.org', 'symbolab.com', 'overleaf.com',
+  'colab.research.google.com', 'kaggle.com', 'huggingface.co', 'jupyter.org',
+  'docs.google.com', 'sheets.google.com', 'slides.google.com',
+  'drive.google.com', 'classroom.google.com', 'calendar.google.com',
+  'keep.google.com', 'notebooklm.google.com', 'tasks.google.com',
+  'notion.so', 'notion.site', 'obsidian.md', 'roamresearch.com',
+  'coda.io', 'airtable.com', 'figma.com', 'framer.com', 'miro.com',
+  'excalidraw.com', 'whimsical.com', 'lucid.app', 'canva.com',
+  'linear.app', 'trello.com', 'asana.com', 'atlassian.net', 'jira.com',
+  'onenote.com', 'office.com', 'microsoft365.com', 'dropbox.com',
+  'grammarly.com', 'quillbot.com', 'deepl.com', 'translate.google.com',
+  'chatgpt.com', 'chat.openai.com', 'claude.ai', 'gemini.google.com',
+  'perplexity.ai', 'copilot.microsoft.com', 'deepseek.com', 'poe.com',
+  'aistudio.google.com', 'linkedin.com', 'behance.net', 'dribbble.com',
+  'medium.com', 'dev.to', 'hashnode.com', 'substack.com',
+  'javatpoint.com', 'tutorialspoint.com', 'programiz.com', 'sanfoundry.com',
+  'studytonight.com', 'interviewbit.com', 'scaler.com', 'takeuforward.org',
+  'cp-algorithms.com', 'usaco.guide', 'neetcode.io', 'theodinproject.com',
+  'fullstackopen.com', 'scrimba.com', 'educative.io', 'pluralsight.com',
+  'web.dev', 'css-tricks.com', 'smashingmagazine.com', 'nngroup.com',
+  'lawsofux.com', 'mobbin.com', 'fonts.google.com', 'npmjs.com', 'pypi.org',
+  'regex101.com', 'draw.io', 'diagrams.net', 'postman.com', 'w3.org',
+  // Newspapers, Editorials & Current Affairs (UPSC / SSC / Banking / GK / Polity)
+  'thehindu.com', 'indianexpress.com', 'livemint.com', 'business-standard.com',
+  'economictimes.indiatimes.com', 'hindustantimes.com', 'timesofindia.indiatimes.com',
+  'deccanherald.com', 'theprint.in', 'scroll.in', 'thewire.in', 'epw.in',
+  'downtoearth.org.in', 'pib.gov.in', 'prsindia.org', 'rbi.org.in', 'sebi.gov.in',
+  'niti.gov.in', 'sansad.in', 'indiacode.nic.in', 'bbc.com', 'bbc.co.uk',
+  'reuters.com', 'apnews.com', 'economist.com', 'ft.com', 'nytimes.com',
+  'theguardian.com', 'aljazeera.com', 'bloomberg.com', 'wsj.com', 'hbr.org',
+  // UPSC, SSC, Banking, State PCS, GK, Polity & Competitive Exam Platforms
+  'drishtiias.com', 'visionias.in', 'insightsonindia.com', 'iasbaba.com',
+  'forumias.com', 'clearias.com', 'nextias.com', 'vajiramandravi.com',
+  'shankariasacademy.com', 'pmfias.com', 'mrunal.org', 'studyiq.com',
+  'testbook.com', 'oliveboard.in', 'adda247.com', 'byjusexamprep.com',
+  'gktoday.in', 'jagranjosh.com', 'affairscloud.com', 'bankersadda.com',
+  'sscadda.com', 'cracku.in', '2iim.com', 'hitbullseye.com', 'indiabix.com',
+  'meritnation.com', 'learncbse.in', 'tiwariacademy.com', 'ignou.ac.in',
+  'nios.ac.in', 'ugcnetonline.in', 'nta.ac.in', 'upsc.gov.in', 'ssc.gov.in',
+  'ssc.nic.in', 'ibps.in',
+  // Research, Books, Libraries & Productivity Tools
+  'archive.org', 'gutenberg.org', 'openlibrary.org', 'semanticscholar.org',
+  'ssrn.com', 'orcid.org', 'udacity.com', 'datacamp.com', 'todoist.com',
+  'ticktick.com', 'evernote.com', 'zotero.org', 'mendeley.com', 'remnote.com',
+  'logseq.com', 'hemingwayapp.com'
+]);
+
+const HARD_DISTRACTION_HOST_SET = new Set([
+  'instagram.com', 'facebook.com', 'fb.com', 'tiktok.com', 'snapchat.com',
+  'twitter.com', 'x.com', 'threads.net', 'pinterest.com', 'tumblr.com',
+  'reddit.com', 'quora.com', '9gag.com', 'ifunny.co', 'knowyourmeme.com',
+  'buzzfeed.com', 'boredpanda.com', 'scoopwhoop.com', 'pinkvilla.com',
+  'bollywoodhungama.com', 'koimoi.com', 'filmfare.com', 'imgur.com',
+  'twitch.tv', 'kick.com', 'netflix.com', 'primevideo.com', 'hotstar.com',
+  'jiocinema.com', 'sonyliv.com', 'zee5.com', 'disneyplus.com', 'hulu.com',
+  'max.com', 'crunchyroll.com', 'zoro.to', 'bilibili.com', 'myanimelist.net',
+  'anilist.co', 'mangadex.org', 'webtoons.com', 'wattpad.com', 'imdb.com',
+  'letterboxd.com', 'rottentomatoes.com', 'fandom.com', 'dailymotion.com',
+  'vimeo.com', 'amazon.in', 'amazon.com', 'flipkart.com', 'myntra.com',
+  'ajio.com', 'meesho.com', 'nykaa.com', 'ebay.com', 'aliexpress.com',
+  'shein.com', 'zomato.com', 'swiggy.com', 'cricbuzz.com', 'espncricinfo.com',
+  'sportskeeda.com', 'dream11.com', 'chess.com', 'lichess.org', 'poki.com',
+  'crazygames.com', 'miniclip.com', 'roblox.com', 'steampowered.com',
+  'epicgames.com', 'ign.com', 'kotaku.com', 'gamespot.com', 'pcgamer.com',
+  'discord.com', 'web.whatsapp.com', 'web.telegram.org', 't.me',
+  'tinder.com', 'bumble.com', 'hinge.co'
+]);
+
+const DISTRACTION_HOST_KEYWORDS = ['aniwatch', 'hianime', 'omegle', '123movies', 'fmovies'];
+
+function hostInSet(host, set) {
+  if (set.has(host)) return true;
+  let idx = host.indexOf('.');
+  while (idx !== -1) {
+    if (set.has(host.slice(idx + 1))) return true;
+    idx = host.indexOf('.', idx + 1);
+  }
+  return false;
+}
+
+function escapeRx(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function buildGroupRx(terms) {
+  const sorted = terms.slice().sort((a, b) => b.length - a.length);
+  return new RegExp('(?:^|[^a-z0-9])(' + sorted.map(escapeRx).join('|') + ')(?=$|[^a-z0-9])', 'gi');
+}
+function countUniqueHits(text, rx) {
+  rx.lastIndex = 0;
+  let n = 0;
+  let m;
+  const seen = new Set();
+  while ((m = rx.exec(text)) !== null) {
+    const k = m[1].toLowerCase();
+    if (!seen.has(k)) { seen.add(k); n++; }
+    if (m.index === rx.lastIndex) rx.lastIndex++;
+  }
+  return n;
+}
+
+/* ==================== ADVANCED YOUTUBE & CONTENT SIGNALS ==================== */
+
+// 1. Hard Brainrot & Short-Form Dopamine Veto (-9 pts each!)
+const YT_BRAINROT_RX = buildGroupRx([
+  'brainrot', 'brain rot', 'skibidi', 'rizz', 'gyatt', 'fanum tax', 'mewing',
+  'looksmaxxing', 'sigma male', 'sigma edit', 'alpha male', 'gigachad',
+  'delulu', 'tralalero', 'tung tung', 'bombardiro', 'aura farming',
+  'negative aura', 'grimace shake', 'subway surfers', 'minecraft parkour',
+  'family guy funny', 'oddly satisfying', 'hydraulic press', 'soap cutting',
+  'slime video', 'mega ramp', 'gta ramp', 'gta 5', 'gta v', 'gta',
+  'shorts', 'reels', 'whatsapp status', 'attitude status', 'sad status',
+  'love status', 'status video', 'phonk edit', 'anime edit', 'amv',
+  'try not to laugh', 'instant karma', 'fails compilation', 'fail compilation',
+  'funny moments', 'memes compilation', 'dank memes', 'meme review',
+  'cringe', 'troll', 'prank', 'pranks', 'gone wrong', 'at 3am', '3 am',
+  'gold digger', 'social experiment', 'reddit stories', 'aita', 'mukbang',
+  'asmr eating', 'unboxing', 'haul', '24 hours', 'last to leave',
+  '100 days in', 'surviving 100 days', 'clickbait', 'giveaway'
+]);
+
+// 2. General Entertainment / Gaming / Vlogs / Drama (-6 pts each!)
+const YT_ENTERTAINMENT_RX = buildGroupRx([
+  'roast', 'roasting', 'funny', 'comedy', 'meme', 'memes', 'vlog', 'daily vlog',
+  'mini vlog', 'reaction video', 'live reaction', 'honest reaction', 'reacts to', 'reacts', 'reacting to', 'gameplay', 'playthrough',
+  'game walkthrough', 'mission walkthrough', 'boss walkthrough', "let's play", 'lets play', 'montage', 'match highlights', 'cricket highlights', 'ipl highlights', 'football highlights', 'game highlights', 'trailer',
+  'teaser', 'full movie', 'web series', 'movie recap', 'ending explained',
+  'trailer breakdown', 'drama', 'gossip', 'controversy', 'exposed', 'beef',
+  'diss track', 'cancelled', 'storytime', 'boyfriend', 'girlfriend', 'crush',
+  'dating', 'cricket', 'ipl', 'csk', 'rcb', 'football', 'fifa', 'wwe', 'ufc',
+  'valorant', 'bgmi', 'pubg', 'free fire', 'minecraft', 'fortnite', 'roblox',
+  'esports', 'gaming', 'live stream', 'standup', 'stand-up', 'tier list',
+  'ranking every', 'iceberg', 'mrbeast', 'carryminati',
+  'triggered insaan', 'elvish', 'fukra insaan', 'ashish chanchlani',
+  'bb ki vines', 'round2hell', 'taarak mehta', 'tmkoc', 'kapil sharma',
+  'bigg boss', 'splitsvilla', 'roadies', 'samay raina', 'india got latent',
+  "india's got latent", 'tanmay bhat', 'slayy point', 'mythpat',
+  'techno gamerz', 'total gaming', 'sourav joshi', 'flying beast',
+  'thugesh', 'purav jha', 'harsh beniwal', 'zakir khan', 'bassi',
+  'abhishek upmanyu', 'aakash gupta', 'podcast clips', 'trs clips', 'joe rogan'
+]);
+
+// 3. Music & Audio Signals
+const YT_MUSIC_RX = buildGroupRx([
+  'official video', 'official audio', 'official music', 'music video',
+  'lyric video', 'lyrical', 'full song', 'audio song', 'video song',
+  'jukebox', 'remix', 'lo-fi', 'lofi', 'chill beats', 'study beats',
+  'mashup', 'unplugged', 'cover song', 'live performance', 'concert',
+  'full album', 'soundtrack', 'ost', 'bgm', 'slowed', 'reverb',
+  'bhajan', 'aarti', 'kirtan', 'mantra', 'flute music', 'piano music',
+  'instrumental', 'music playlist', 'songs playlist', 'lofi playlist', 'chill playlist', 'top hits', 'rap song', 'coke studio',
+  'tiny desk', 'boiler room', 'karaoke', 'dj mix', 'trap mix',
+  'phonk', 'nightcore', 'songs', 'song'
+]);
+
+// 4. Strong Lecture, Academic & Technical Study Signals (+5 pts each!)
+const YT_LECTURE_STRONG_RX = buildGroupRx([
+  'lecture', 'full course', 'crash course', 'one shot', 'oneshot', 'marathon',
+  'ncert', 'jee', 'jee main', 'jee advanced', 'neet', 'upsc', 'gate', 'ssc',
+  'cuet', 'cbse', 'icse', 'ielts', 'toefl', 'gre', 'gmat', 'ca foundation',
+  'ca inter', 'btech', 'b.tech', 'semester', 'class 9', 'class 10', 'class 11',
+  'class 12', 'syllabus', 'revision', 'pyq', 'pyqs', 'previous year', 'mock test',
+  'exam prep', 'board exam', 'derivation', 'theorem', 'mathematical proof',
+  'algorithm', 'algorithms', 'data structure', 'data structures', 'dsa',
+  'system design', 'operating system', 'dbms', 'computer networks',
+  'compiler design', 'theory of computation', 'discrete math', 'digital logic',
+  'calculus', 'linear algebra', 'trigonometry', 'differential equations',
+  'organic chemistry', 'inorganic chemistry', 'physical chemistry',
+  'thermodynamics', 'electromagnetism', 'electrostatics', 'kinematics',
+  'rotational motion', 'optics', 'quantum', 'biology', 'genetics', 'anatomy',
+  'physiology', 'economics', 'microeconomics', 'macroeconomics', 'accounting',
+  'statistics', 'probability', 'polity', 'laxmikant', 'modern history',
+  'machine learning', 'deep learning', 'neural network', 'data science',
+  'pytorch', 'tensorflow', 'langchain', 'programming', 'web development',
+  'full stack', 'frontend', 'backend', 'javascript', 'typescript', 'python',
+  'c++', 'golang', 'rust', 'react js', 'reactjs', 'react', 'next.js', 'nextjs',
+  'node.js', 'nodejs', 'express', 'django', 'fastapi', 'spring boot', 'sql',
+  'mongodb', 'postgresql', 'database', 'docker', 'kubernetes', 'devops',
+  'linux', 'git', 'github', 'tailwind', 'css grid', 'flexbox', 'html css',
+  'figma', 'ui/ux', 'ui ux', 'ux design', 'product design', 'graphic design',
+  'design system', 'wireframe', 'prototyping', 'ux research', 'typography',
+  'color theory', 'case study', 'blender', 'photoshop', 'illustrator',
+  'after effects', 'premiere pro', 'power bi', 'tableau', 'study with me',
+  'pomodoro', 'documentation', 'cs50', 'mit ocw', 'khan academy',
+  'physics wallah', 'alakh pandey', 'apna college', 'codewithharry', 'striver',
+  'take u forward', 'love babbar', 'codehelp', 'kunal kushwaha',
+  'chai aur code', 'hitesh chaudhary', 'piyush garg', 'harkirat',
+  'akshay saini', 'namaste javascript', 'gate smashers', 'neso academy',
+  'abdul bari', 'freecodecamp', 'traversy media', 'net ninja',
+  'web dev simplified', 'fireship', 'neetcode', 'bytebytego', '3blue1brown',
+  'veritasium', 'kurzgesagt', 'computerphile', 'numberphile', 'crashcourse',
+  'ted-ed', 'organic chemistry tutor', 'professor leonard', 'nptel',
+  'study iq', 'drishti ias', 'magnet brains', 'dear sir', 'gajendra purohit',
+  'flux academy', 'designcourse', 'satori graphics', 'piximperfect', 'gfxmentor',
+  'harvard', 'stanford', 'mit', 'physics', 'chemistry', 'mathematics',
+  // GK, Polity, Current Affairs, Newspaper Analysis & Competitive Exams
+  'gk', 'general knowledge', 'general studies', 'gs paper', 'gs 1', 'gs 2', 'gs 3', 'gs 4',
+  'csat', 'current affairs', 'daily current affairs', 'monthly current affairs',
+  'weekly current affairs', 'newspaper analysis', 'the hindu', 'hindu analysis',
+  'hindu editorial', 'editorial analysis', 'indian express', 'dna analysis',
+  'pib analysis', 'yojana', 'kurukshetra', 'sansad tv', 'rajya sabha tv', 'rstv',
+  'indian polity', 'constitution of india', 'indian constitution', 'constitution',
+  'fundamental rights', 'directive principles', 'dpsp', 'parliament', 'supreme court',
+  'judiciary', 'constitutional amendment', 'laxmikanth', 'm laxmikanth',
+  'spectrum history', 'ancient history', 'medieval history', 'world history',
+  'art and culture', 'indian economy', 'union budget', 'economic survey',
+  'monetary policy', 'fiscal policy', 'international relations', 'geopolitics',
+  'world affairs', 'environment and ecology', 'indian geography', 'world geography',
+  'static gk', 'lucent gk', 'lucent', 'ssc cgl', 'ssc chsl', 'ssc gd', 'rrb ntpc',
+  'railway exam', 'ibps po', 'sbi po', 'rbi grade b', 'nda', 'cds', 'afcat', 'clat',
+  'cat exam', 'ugc net', 'ctet', 'state pcs', 'uppcs', 'bpsc', 'mppsc', 'ras', 'gpsc', 'mpsc',
+  'prelims', 'mains', 'ias', 'ips', 'ifs', 'pcs', 'test series', 'mcq', 'mcqs',
+  'khan sir', 'khan gs', 'vikas divyakirti', 'ojha sir', 'awadh ojha',
+  'prashant dhawan', 'ankit awasthi', 'kumar gaurav', 'utkarsh classes',
+  'exampur', 'rojgar with ankit', 'rwa', 'adda247', 'testbook', 'oliveboard',
+  'wifistudy', 'parmar ssc', 'gagan pratap', 'rakesh yadav', 'aditya ranjan',
+  'neetu mam', 'abhinay maths', 'onlyias', 'vision ias', 'sleepy classes',
+  'unacademy', 'byjus ias', 'mrunal patel', 'sudarshan gurjar', 'siddharth arora',
+  'mahipal singh rathore', 'pathfinder'
+]);
+
+// 5. Medium Study Signals (+2 pts each!)
+const YT_STUDY_MEDIUM_RX = buildGroupRx([
+  'tutorial', 'course', 'lesson', 'chapter', 'unit', 'module', 'notes', 'guide',
+  'bootcamp', 'workshop', 'seminar', 'how to build', 'step by step',
+  'for beginners', 'masterclass', 'roadmap', 'interview prep',
+  'interview question', 'explained', 'concept', 'formula', 'formulas',
+  'solved', 'solution', 'practice', 'build a', 'deep dive', 'architecture',
+  'learn', 'coding', 'design', 'science', 'history', 'geography'
+]);
+
+// Structural Lecture Numbering: "Lec 04", "L-12", "Ch 3", "Part 2", "Unit 1", "Day 5"
+const LECTURE_STRUCT_RX = /\b(?:lec(?:ture)?|ch(?:apter)?|unit|mod(?:ule)?|class|sem(?:ester)?|part|day)\s*[-#:]?\s*\d{1,3}\b/i;
+
+// Brainrot / Clickbait Structural Signals (Hashtags, Emoji spam, Punctuation spam)
+const BRAINROT_HASHTAG_RX = /#(?:shorts?|memes?|funny|viral|trending|gaming|comedy|vlog|status|edit|brainrot|sigma|anime|reels?)\b/i;
+const CLICKBAIT_EMOJI_RX = /[😱💀😂🤣🔥🥵🤡😭🤯😈🤑💩👀🫣]/g;
+const CLICKBAIT_PUNCT_RX = /(?:!{2,}|\?{2,}|\?!|!\?)/;
+
+const GENERAL_MUSIC_RX = buildGroupRx([
+  'chords', 'lyrics', 'song', 'songs', 'music', 'mp3', 'radio',
+  'music playlist', 'songs playlist', 'lofi playlist', 'album', 'soundtrack', 'karaoke', 'beats',
+  'melody', 'bitchord', 'spotify', 'soundcloud', 'gaana', 'saavn', 'wynk'
+]);
+
+const GENERAL_STUDY_RX = buildGroupRx([
+  'documentation', 'api reference', 'syllabus', 'lecture', 'textbook',
+  'university', 'college', 'research paper', 'journal', 'algorithm',
+  'tutorial', 'cheat sheet', 'cheatsheet', 'study guide', 'flashcard',
+  'ncert', 'exam', 'homework', 'assignment', 'worksheet', 'course',
+  'programming', 'developer guide', 'manual', 'docs', 'reference',
+  'notes', 'quiz', 'mcq', 'questions', 'solutions', 'practice',
+  'chapter', 'lesson', 'learn', 'education', 'academy', 'institute',
+  'physics', 'chemistry', 'biology', 'mathematics', 'coding',
+  'interview', 'dsa', 'javascript', 'python', 'react', 'figma',
+  'ui ux', 'ux design', 'wiki', 'encyclopedia', 'dictionary', 'ebook',
+  'gk', 'general knowledge', 'polity', 'constitution', 'current affairs',
+  'editorial', 'newspaper', 'the hindu', 'indian express', 'upsc', 'ias',
+  'pcs', 'ssc', 'banking', 'jee', 'neet', 'gate', 'clat', 'economics',
+  'geography', 'history', 'civics', 'sociology', 'psychology', 'philosophy',
+  'literature', 'grammar', 'vocabulary', 'comprehension', 'aptitude',
+  'reasoning', 'quantitative', 'parliament', 'judiciary', 'budget',
+  'geopolitics', 'prelims', 'mains', 'pyq', 'mock test', 'test series',
+  'revision', 'summary', 'analysis', 'article', 'research', 'whitepaper',
+  'productivity', 'pomodoro', 'study'
+]);
+
+const GENERAL_DISTRACTION_RX = buildGroupRx([
+  'buy now', 'flash sale', 'mega sale', 'watch movie', 'full movie', 'watch online',
+  'stream free', 'play online', 'online game', 'video game', 'meme', 'memes', 'gossip', 'celebrity',
+  'dating', 'casino', 'betting', 'anime', 'manga', 'comics', 'reels',
+  'celebrity news', 'bollywood news', 'entertainment news', 'live score', 'cricket score',
+  'ipl match', 'cricket match', 'movie trailer', 'brainrot'
+]);
+
+function cleanTitle(raw) {
+  return String(raw || '')
+    .replace(/^\(\d+\+?\)\s*/, '')
+    .replace(/\s*[-|]\s*YouTube\s*$/i, '')
+    .trim();
+}
+
+function isSakhiTab(tab) {
+  const url = (tab && tab.url ? String(tab.url) : '').toLowerCase();
+  const title = (tab && tab.title ? String(tab.title) : '').toLowerCase();
+  if (tab && SAKHI_TABS.has(tab.id)) return true;
+  if (title.includes('study yaar') || title.includes('study with sakhi') || title === 'little desk') {
+    return true;
+  }
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'study-yaar.vercel.app' || u.hostname === 'study-with-sakhi.vercel.app'
+        || (u.hostname.endsWith('.vercel.app') && (u.hostname.includes('study-yaar') || u.hostname.includes('study-with-sakhi')))
+        || (u.protocol === 'file:' && (u.pathname.includes('study-yaar') || u.pathname.includes('study-with-sakhi')))) {
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function calcClickbaitPenalty(rawTitle) {
+  let pen = 0;
+  if (BRAINROT_HASHTAG_RX.test(rawTitle)) pen += 7;
+  const emojis = rawTitle.match(CLICKBAIT_EMOJI_RX);
+  if (emojis && emojis.length > 0) pen += Math.min(6, emojis.length * 2.5);
+  if (CLICKBAIT_PUNCT_RX.test(rawTitle)) pen += 3;
+  // Excessive ALL-CAPS shouting on longer titles (e.g. "I SPENT 50 HOURS...")
+  const letters = rawTitle.replace(/[^a-zA-Z]/g, '');
+  if (letters.length >= 22) {
+    const upper = letters.replace(/[^A-Z]/g, '').length;
+    if (upper / letters.length > 0.62) pen += 3;
+  }
+  return pen;
+}
+
+function classifyYouTube(urlLower, pathname, rawTitle) {
+  const title = cleanTitle(rawTitle);
+  const titleLower = title.toLowerCase();
+
+  if (urlLower.includes('music.youtube.com')) {
+    return { category: 'music', reason: 'YouTube Music' };
+  }
+  if (pathname.startsWith('/shorts')) {
+    return { category: 'distraction', reason: 'YouTube Shorts (Brainrot)' };
+  }
+  if (
+    pathname.startsWith('/gaming') ||
+    pathname.startsWith('/playables') ||
+    pathname.startsWith('/feed/trending') ||
+    pathname.startsWith('/feed/explore')
+  ) {
+    return { category: 'distraction', reason: 'YouTube Gaming / Trending' };
+  }
+  if (pathname === '/' || pathname === '' || pathname === '/feed/subscriptions') {
+    if (!titleLower || titleLower === 'youtube' || titleLower === 'subscriptions') {
+      return { category: 'distraction', reason: 'YouTube Home Feed' };
+    }
+  }
+
+  // YouTube Search (/results?search_query=...)
+  if (pathname.startsWith('/results')) {
+    let queryText = titleLower;
+    try {
+      const u = new URL(urlLower);
+      const q = (u.searchParams.get('search_query') || '').replace(/\+/g, ' ');
+      if (q) queryText = (titleLower + ' ' + q).trim();
+    } catch (_) {}
+    const qBrainrot = countUniqueHits(queryText, YT_BRAINROT_RX);
+    const qEnt = countUniqueHits(queryText, YT_ENTERTAINMENT_RX);
+    const qMusic = countUniqueHits(queryText, YT_MUSIC_RX);
+    const qStudy = countUniqueHits(queryText, YT_LECTURE_STRONG_RX) + countUniqueHits(queryText, YT_STUDY_MEDIUM_RX);
+    if ((qBrainrot > 0 || qEnt > 0) && qStudy === 0) {
+      return { category: 'distraction', reason: 'Entertainment / Brainrot Search' };
+    }
+    if (qMusic > 0 && qStudy === 0) {
+      return { category: 'music', reason: 'YouTube Music Search' };
+    }
+    return { category: 'study', reason: 'YouTube Study Search' };
+  }
+
+  // If a /watch, /playlist, or channel tab is still loading its real title, don't false-flag it
+  if (!titleLower || titleLower === 'youtube') {
+    return { category: 'neutral', reason: 'Loading YouTube page...' };
+  }
+
+  const brainrotHits = countUniqueHits(titleLower, YT_BRAINROT_RX);
+  const entHits = countUniqueHits(titleLower, YT_ENTERTAINMENT_RX);
+  const musicHits = countUniqueHits(titleLower, YT_MUSIC_RX);
+  const strongLectureHits = countUniqueHits(titleLower, YT_LECTURE_STRONG_RX);
+  const medStudyHits = countUniqueHits(titleLower, YT_STUDY_MEDIUM_RX);
+  const hasLectureStruct = LECTURE_STRUCT_RX.test(title);
+  const clickbaitPen = calcClickbaitPenalty(title);
+
+  // Instant brainrot veto if hard brainrot terms appear and no strong academic lecture signal
+  if (brainrotHits > 0 && strongLectureHits === 0) {
+    return { category: 'distraction', reason: 'Brainrot / Meme Video' };
+  }
+
+  // Music video / song (unless it's a real lecture/course/study playlist)
+  if (musicHits > 0 && strongLectureHits === 0 && medStudyHits === 0 && !hasLectureStruct) {
+    return { category: 'music', reason: 'YouTube Music / Audio' };
+  }
+
+  // Any clean lecture/study signal with zero brainrot/entertainment hits is ALWAYS allowed as study
+  // (prevents ALL-CAPS or fire-emoji lecture titles like PW / Apna College / CodeWithHarry from false-triggering Angry Mode!)
+  if (brainrotHits === 0 && entHits === 0 && (strongLectureHits > 0 || medStudyHits > 0 || hasLectureStruct)) {
+    return {
+      category: 'study',
+      reason: pathname.startsWith('/playlist')
+        ? 'YouTube Study Playlist'
+        : ((strongLectureHits > 0 || hasLectureStruct) ? 'Lecture / Study Course' : 'Productive Study Video')
+    };
+  }
+
+  // Only apply clickbait penalty when there is NO strong lecture/course/study signal
+  const effClickbait = (strongLectureHits > 0 || medStudyHits > 0 || hasLectureStruct) ? 0 : clickbaitPen;
+  const studyScore = (strongLectureHits * 5) + (medStudyHits * 2.5) + (hasLectureStruct ? 4 : 0);
+  const uselessScore = (brainrotHits * 9) + (entHits * 6) + effClickbait;
+  const net = studyScore - uselessScore;
+
+  if (net >= 2) {
+    return {
+      category: 'study',
+      reason: (strongLectureHits > 0 || hasLectureStruct) ? 'Lecture / Study Course' : 'Productive Study Video'
+    };
+  }
+  if (brainrotHits > 0 || effClickbait >= 5) {
+    return { category: 'distraction', reason: 'Brainrot / Clickbait Video' };
+  }
+  if (entHits > 0) {
+    return { category: 'distraction', reason: 'Gaming / Entertainment Video' };
+  }
+
+  // Clean YouTube watch video, playlist, or channel with ZERO brainrot/entertainment/music/clickbait signals:
+  // Treat as study so niche, regional, Hindi, or uniquely-titled lectures NEVER falsely trigger Angry Mode!
+  if (pathname.startsWith('/playlist')) {
+    return { category: 'study', reason: 'YouTube Study Playlist' };
+  }
+  if (pathname.startsWith('/@') || pathname.startsWith('/c/') || pathname.startsWith('/channel/') || pathname.startsWith('/user/')) {
+    return { category: 'study', reason: 'YouTube Study Channel' };
+  }
+  return { category: 'study', reason: 'YouTube Video / Lecture' };
+}
+
+function classifyTab(tab) {
+  const rawUrl = (tab && tab.url) ? String(tab.url) : '';
+  const rawTitle = (tab && tab.title) ? String(tab.title) : '';
+  const urlLower = rawUrl.toLowerCase();
+  const titleLower = cleanTitle(rawTitle).toLowerCase();
+
+  if (!rawUrl || NEUTRAL_PREFIXES.some(p => urlLower.startsWith(p))) {
+    return { category: 'neutral', site: '', title: rawTitle, reason: 'Browser page' };
+  }
+  if (isSakhiTab(tab)) {
+    return { category: 'neutral', site: 'Study Yaar', title: rawTitle, reason: 'Study app' };
+  }
+
+  let host = '';
+  let pathname = '';
+  try {
+    const u = new URL(rawUrl);
+    host = u.hostname.toLowerCase().replace(/^www\./, '');
+    pathname = u.pathname.toLowerCase();
+  } catch (_) {
+    if (urlLower.startsWith('file://')) {
+      if (/\.(pdf|md|txt|docx|pptx|xlsx|ipynb|html)$/i.test(urlLower)) {
+        return { category: 'study', site: 'Local file', title: rawTitle, reason: 'Local study document' };
+      }
+      return { category: 'neutral', site: 'Local file', title: rawTitle, reason: 'Local file' };
+    }
+    return { category: 'neutral', site: '', title: rawTitle, reason: 'Unknown URL' };
+  }
+
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) {
+    return { category: 'study', site: host, title: rawTitle, reason: 'Local dev server' };
+  }
+  if (pathname.endsWith('.pdf')) {
+    return { category: 'study', site: host, title: rawTitle, reason: 'PDF / Notes' };
+  }
+
+  if (host === 'google.com' || host.startsWith('google.co.')) {
+    if (pathname.startsWith('/search')) {
+      let decoded = urlLower;
+      try { decoded = decodeURIComponent(urlLower.replace(/\+/g, ' ')); } catch (_) {}
+      const combined = titleLower + ' ' + decoded;
+      const gsStudy = countUniqueHits(combined, YT_LECTURE_STRONG_RX) + countUniqueHits(combined, GENERAL_STUDY_RX);
+      const gsDist = countUniqueHits(combined, YT_BRAINROT_RX) + countUniqueHits(combined, GENERAL_DISTRACTION_RX) + countUniqueHits(combined, YT_ENTERTAINMENT_RX);
+      if (gsDist > 0 && gsStudy === 0) {
+        return { category: 'distraction', site: 'Google Search', title: rawTitle, reason: 'Brainrot / Entertainment Search' };
+      }
+      return { category: 'study', site: 'Google Search', title: rawTitle, reason: 'Research / Study Search' };
+    }
+  }
+
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be' || host === 'music.youtube.com') {
+    const yt = classifyYouTube(urlLower, pathname, rawTitle);
+    return { category: yt.category, site: 'YouTube', title: cleanTitle(rawTitle) || 'YouTube', reason: yt.reason };
+  }
+
+  if (hostInSet(host, MUSIC_HOST_SET) || MUSIC_HOST_KEYWORDS.some(k => host.includes(k))) {
+    return { category: 'music', site: host, title: rawTitle, reason: 'Music site' };
+  }
+  if (hostInSet(host, HARD_DISTRACTION_HOST_SET) || DISTRACTION_HOST_KEYWORDS.some(k => host.includes(k))) {
+    return { category: 'distraction', site: host, title: rawTitle, reason: 'Distraction / Brainrot site' };
+  }
+  if (hostInSet(host, STUDY_HOST_SET) || /\.(edu|edu\.[a-z]{2}|ac\.[a-z]{2}|gov|gov\.[a-z]{2}|nic\.[a-z]{2})$/.test(host)) {
+    return { category: 'study', site: host, title: rawTitle, reason: 'Productive / Study site' };
+  }
+
+  const combined = (host + ' ' + pathname + ' ' + titleLower).replace(/[-_/]+/g, ' ');
+  if (countUniqueHits(combined, GENERAL_MUSIC_RX) > 0) {
+    return { category: 'music', site: host, title: rawTitle, reason: 'Music / audio site' };
+  }
+  const hasStudyHint =
+    host.startsWith('docs.') ||
+    host.startsWith('learn.') ||
+    host.startsWith('study.') ||
+    pathname.startsWith('/docs') ||
+    pathname.startsWith('/learn') ||
+    countUniqueHits(combined, GENERAL_STUDY_RX) > 0;
+  const hasDistHint =
+    countUniqueHits(combined, GENERAL_DISTRACTION_RX) > 0 ||
+    countUniqueHits(combined, YT_BRAINROT_RX) > 0;
+  if (hasStudyHint && !hasDistHint) {
+    return { category: 'study', site: host, title: rawTitle, reason: 'Docs / Reference site' };
+  }
+
+  return { category: 'neutral', site: host, title: rawTitle, reason: 'General website' };
+}
+
+
+  const DISTRACTION_PKGS = new Set([
+    // Messaging & Social
+    'com.whatsapp', 'com.whatsapp.w4b',
+    'org.telegram.messenger', 'org.telegram.messenger.web', 'org.thunderdog.challegram', 'org.telegram.plus',
+    'com.discord', 'com.facebook.orca', 'com.facebook.mlite', 'com.snapchat.android',
+    'com.instagram.android', 'com.instagram.lite', 'com.instagram.barcelona',
+    'com.zhiliaoapp.musically', 'com.ss.android.ugc.trill',
+    'com.twitter.android', 'com.twitter.android.lite', 'com.reddit.frontpage',
+    'com.facebook.katana', 'com.facebook.lite',
+    'com.pinterest', 'com.tumblr', 'com.quora.android',
+    'in.mohalla.sharechat', 'in.mohalla.video', 'com.eterno.shortvideos', 'io.chingari.app',
+    // OTT, Video & Streaming (YouTube handled separately as Allowed!)
+    'com.netflix.mediaclient', 'in.startv.hotstar', 'com.amazon.avod.thirdpartyclient',
+    'com.jio.media.ondemand', 'com.jio.jioplay.tv', 'com.sonyliv', 'com.graymatrix.did',
+    'tv.twitch.android.app', 'com.crunchyroll.crunchyroid', 'com.mxtech.videoplayer.ad',
+    'com.mxtech.videoplayer.pro', 'tv.accedo.airtel.wynk', 'com.ryzmedia.tatasky',
+    'com.viewlift.hoichoi', 'ahaflix.tv', 'com.suntv.sunnxt',
+    // Shopping & Food Delivery
+    'com.flipkart.android', 'com.flipkart.shopsy', 'in.amazon.mShop.android.shopping',
+    'com.myntra.android', 'com.meesho.supply', 'com.ajio.retail', 'com.nykaa.app',
+    'com.snapdeal.main', 'in.swiggy.android', 'com.application.zomato',
+    'com.grofers.customerapp', 'com.zeptoconsumerapp', 'com.bigbasket.mobileapp', 'com.jpl.jiomart',
+    // Games & Fantasy
+    'com.pubg.imobile', 'com.tencent.ig', 'com.dts.freefireth', 'com.dts.freefiremax',
+    'com.supercell.clashofclans', 'com.supercell.clashroyale', 'com.supercell.brawlstars',
+    'com.roblox.client', 'com.activision.callofduty.shooter', 'com.mojang.minecraftpe',
+    'com.ludo.king', 'com.king.candycrushsaga', 'com.kiloo.subwaysurf',
+    'com.imangi.templerun2', 'com.innersloth.spacemafia', 'com.ea.gp.fifamobile',
+    'com.miHoYo.GenshinImpact', 'com.dream11.fantasy.cricket.football.kabaddi', 'com.mpl.androidapp'
+  ]);
+
+  const STUDY_PKGS = new Set([
+    // Docs, Office, PDF & Scanners
+    'com.google.android.apps.docs', 'com.google.android.apps.docs.editors.docs',
+    'com.google.android.apps.docs.editors.sheets', 'com.google.android.apps.docs.editors.slides',
+    'com.google.android.apps.pdfviewer', 'com.google.android.apps.translate',
+    'com.microsoft.office.word', 'com.microsoft.office.excel', 'com.microsoft.office.powerpoint',
+    'com.microsoft.office.officehubrow', 'com.microsoft.office.onenote', 'com.microsoft.todos',
+    'com.microsoft.office.officelens', 'com.intsig.camscanner',
+    'com.adobe.reader', 'com.foxit.mobile.pdf.lite', 'cn.wps.moffice_eng', 'com.xodo.pdf.reader',
+    // Notes, Flashcards & Focus
+    'com.notion.id', 'md.obsidian', 'com.evernote', 'com.ichi2.anki', 'com.quizlet.quizletandroid',
+    'com.samsung.android.app.notes', 'com.google.android.keep', 'com.miui.notes',
+    'com.coloros.note', 'com.oneplus.note', 'cc.forestapp', 'com.ticktick.task', 'com.todoist',
+    'com.trello', 'com.Slack',
+    // Indian & Global Education
+    'org.khanacademy.android', 'com.duolingo', 'co.brainly', 'com.microblink.photomath', 'org.brilliant.android',
+    'com.physicswallah', 'xyz.penpencil.physicswala', 'com.unacademyapp', 'com.byjus.thelearningapp',
+    'com.vedantu.app', 'com.allen.digital', 'com.doubtnutapp', 'com.testbook.tbapp',
+    'com.adda247.app', 'in.oliveboard.prep', 'co.gradeup.android', 'haygot.togyah.app',
+    'in.gov.diksha.app', 'in.gov.swayam.app', 'com.utkarshnew.android', 'com.studyiq.android',
+    'com.drishti.academy.app', 'com.careerwillapp', 'org.coursera.android', 'com.udemy.android',
+    'org.edx.mobile', 'com.sololearn', 'com.geeksforgeeks.app', 'com.google.android.apps.classroom',
+    'com.microsoft.teams', 'us.zoom.videomeetings', 'com.google.android.apps.meetings',
+    // AI, Coding & Design
+    'com.openai.chatgpt', 'com.google.android.apps.bard', 'com.anthropic.claude',
+    'ai.perplexity.app.android', 'com.deepseek.chat', 'com.microsoft.copilot',
+    'com.github.android', 'com.termux', 'com.foxdebug.acodefree', 'ru.iiec.pydroid3',
+    'com.replit.app', 'com.figma.mirror', 'com.canva.editor', 'com.wolfram.android.alpha',
+    'com.desmos.calculator', 'org.geogebra.android'
+  ]);
+
+  const NEUTRAL_SAFE_PKGS = new Set([
+    // UPI, Banking, Maps, Rides, Career & System Utilities (NEVER false-anger!)
+    'com.google.android.apps.nbu.paisa.user', 'com.phonepe.app', 'net.one97.paytm', 'in.org.npci.upiapp',
+    'com.google.android.apps.maps', 'com.ubercab', 'com.olacabs.customer', 'com.rapido.passenger',
+    'com.linkedin.android', 'com.google.android.calendar', 'com.google.android.gm', 'com.microsoft.office.outlook'
+  ]);
+
+  const PKG_STUDY_RX = /(?:^|[._-])(?:study|learn|edu|education|exam|ncert|upsc|jee|neet|testbook|adda247|oliveboard|toppr|doubtnut|vedantu|unacademy|physicswal\w*|coursera|udemy|edx|anki|quizlet|notion|obsidian|pdf\w*|ebook\w*|kindle|reader|notes?|docs?|sheets?|slides?|code\w*|compiler|termux|calc\w*|dictionary|translate|library|school|college|academy|classroom|tutor|flashcard\w*|whiteboard|utkarsh|drishti|studyiq|diksha|swayam)(?:$|[._-])|(?:study|learn|ncert|upsc|testbook|adda247|oliveboard|doubtnut|vedantu|unacademy|physicswal|coursera|udemy|anki|quizlet|notion|obsidian|kindle)/i;
+  const PKG_MUSIC_RX = /(?:spotify|youtube\.music|jiosaavn|saavn|gaana|wynk|resso|soundcloud|deezer|tidal|pandora|audible|podcast|music|radio)/i;
+  const PKG_DIST_RX = /(?:game|gaming|ludo|rummy|dream11|mpl|poker|casino|betting|reels|shorts|tiktok|insta|snap|tinder|bumble|hinge|dating|swiggy|zomato|blinkit|zepto|shop|mall|mart|flipkart|myntra|meesho|ajio|nykaa|netflix|hotstar|primevideo|jiocinema|sonyliv|zee5|crunchyroll|anime|manga|comic|movie|cinema|meme|9gag|cricbuzz|cricket)/i;
+  const BROWSER_PKG_RX = /(?:chrome|browser|firefox|fenix|opera|duckduckgo|vivaldi|emmx|brave|kiwibrowser|mark\.via|ucmobile|phoenix)/i;
+  const SYSTEM_NEUTRAL_RX = /(?:settings|dialer|phone|telecom|contacts|clock|deskclock|alarm|calculator|camera|gallery|photos|files|documentsui|packageinstaller|permissioncontroller|vending|gms|launcher|trebuchet|\.home$|upi|paytm|phonepe|paisa|bank|maps|weather|calendar|health|fit)/i;
+
+  function classifyAndroidEvent(ev) {
+    if (!ev) return { category: 'neutral', site: '', title: '', reason: '' };
+    if (ev.isNeutral) return { category: 'neutral', site: '', title: '', reason: 'Clean screen' };
+
+    const pkg = String(ev.pkg || '').trim();
+    const pkgLow = pkg.toLowerCase();
+    const appName = String(ev.site || ev.appName || '').trim();
+    const appCat = String(ev.appCategory || '').toLowerCase();
+
+    // 0. Protected System, UPI/Payments, Maps, Mail & Career Utilities -> calm neutral
+    if (NEUTRAL_SAFE_PKGS.has(pkg) || appCat === 'maps' || (SYSTEM_NEUTRAL_RX.test(pkgLow) && !BROWSER_PKG_RX.test(pkgLow))) {
+      return { category: 'neutral', site: appName, title: appName, reason: 'Utility / Neutral app' };
+    }
+
+    // 1. YouTube / ReVanced / NewPipe -> ALLOWED (study), YouTube Music -> music
+    if (ev.isYouTubeApp || pkgLow.includes('youtube') || pkgLow.includes('newpipe')) {
+      if (pkgLow.includes('youtube.music')) {
+        return { category: 'music', site: appName || 'YouTube Music', title: appName || 'YouTube Music', reason: 'YouTube Music' };
+      }
+      return { category: 'study', site: appName || 'YouTube', title: appName || 'YouTube', reason: 'YouTube (Allowed)' };
+    }
+
+    // 2. Chrome & All Mobile Browsers -> Distracting during Focus
+    if (ev.isBrowser || BROWSER_PKG_RX.test(pkgLow)) {
+      return { category: 'distraction', site: appName || 'Chrome', title: appName || 'Chrome', reason: 'Browser distraction' };
+    }
+
+    // 3. Known Study / EdTech / Productivity Apps (explicit list checked BEFORE generic category!)
+    if (STUDY_PKGS.has(pkg) || appCat === 'productivity' || PKG_STUDY_RX.test(pkgLow)) {
+      return { category: 'study', site: appName || 'Study App', title: appName || 'Study App', reason: 'Productive / Study app' };
+    }
+
+    // 4. Music / Audio Apps
+    if (appCat === 'audio' || PKG_MUSIC_RX.test(pkgLow)) {
+      return { category: 'music', site: appName || 'Music', title: appName || 'Music', reason: 'Music / Audio app' };
+    }
+
+    // 5. Hard-Distraction Apps, Games, Social, Video/OTT, News & Shopping
+    if (DISTRACTION_PKGS.has(pkg) || appCat === 'game' || appCat === 'social' || appCat === 'video' || appCat === 'news' || PKG_DIST_RX.test(pkgLow) || PKG_DIST_RX.test(appName)) {
+      return {
+        category: 'distraction',
+        site: appName || pkg,
+        title: appName || pkg,
+        reason: appCat === 'game' ? 'Game app' : (appCat === 'social' ? 'Social / Chat app' : 'Distraction app')
+      };
+    }
+
+    if (ev.category) {
+      return { category: ev.category, site: appName, title: appName, reason: ev.reason || '' };
+    }
+    return { category: 'neutral', site: appName, title: appName, reason: 'Neutral app' };
+  }
+
+  return {
+    version: '3.1.0-audited',
+    classifyTab,
+    classifyYouTube,
+    classifyAndroidEvent
+  };
+})();
+
+</script>
+<script>
+(function(){
+  const scaler = document.getElementById('ov-scaler');
+  const root = document.getElementById('ov-root');
+  const charEl = document.getElementById('ov-char');
+  const kindEl = document.getElementById('ov-kind');
+  const modeTxt = document.getElementById('ov-mode-txt');
+  const clkEl = document.getElementById('ov-clock');
+  const progFill = document.getElementById('ov-prog-fill');
+  const playBtn = document.getElementById('ov-play');
+  const icoPlay = document.getElementById('ov-ico-play');
+  const icoPause = document.getElementById('ov-ico-pause');
+  const playLbl = document.getElementById('ov-play-lbl');
+  const alarmBtn = document.getElementById('ov-alarm-stop');
+  const waterBtn = document.getElementById('ov-water');
+  const wTxt = document.getElementById('ov-wtxt');
+  const poseBtn = document.getElementById('ov-pose');
+  const siteEl = document.getElementById('ov-site');
+  const bub = document.getElementById('ov-bubble');
+  const bubTxt = document.getElementById('ov-bubble-txt');
+  const closeBtn = document.getElementById('ov-close');
+  const popBtn = document.getElementById('ov-popout');
+  const resBtn = document.getElementById('ov-resize');
+  const sizeHud = document.getElementById('ov-size-hud');
+
+  const POSE_LIST = ['auto', 'focused', 'vibe', 'happy', 'idle'];
+  const POSE_ICONS = { auto: '📖', focused: '📚', writing: '✍️', vibe: '🎧', happy: '✨', idle: '🪷' };
+
+  // Exact dialogue pools from study_yaar v2.html
+  const ANGRY_LINES = [
+    'Close that! Back to study!',
+    'Hey! Stop watching & focus!',
+    'Close the tab — you have goals!',
+    'No distractions! Close it now!',
+    "Don't break your streak — close it!",
+    'Come on, shut it & study!',
+    'Eyes back on your work!'
+  ];
+  const ANGRY_PAUSED_LINES = [
+    "Timer's paused — still close that!",
+    "Pause isn't a break! Close it!",
+    'Close that tab & hit Resume!',
+    "Hey! Don't hide behind Pause!",
+    'Close it and get back to focus!'
+  ];
+  const BREAK_VIBE_LINES = [
+    '__GREETING__',
+    'Chill time! Enjoy the vibe~',
+    'Relax & recharge with me!',
+    'You earned this breather!',
+    'Good vibes — sip some water!',
+    'Unwind before the next round!',
+    '__GREETING__ Enjoy your break!'
+  ];
+
+  let svgMap = {};
+  let activePoseKey = '';
+  let lastSvgHash = '';
+  let lastBubbleSeq = -1;
+  let bubTimer = 0;
+  let hudTimer = 0;
+  let dlgInterval = 0;
+  let dlgLoopGuard = 'normal';
+  let isDraggingNow = false;
+  let curGreeting = 'Hare Krishna!';
+
+  let angryLineIdx = 0;
+  let angryPausedIdx = 0;
+  let breakVibeIdx = 0;
+
+  // Authoritative timer + monitor state (survives MainActivity close / Recents swipe!)
+  let timerStatus = 'idle'; // 'idle' | 'running' | 'paused'
+  let timerType = 'focus';  // 'focus' | 'short' | 'long'
+  let isRunning = false;
+  let isAlarming = false;
+  let remSec = 1500;
+  let totalSec = 1500;
+  let lastMainSyncMs = 0;
+  let localWater = 0;
+  let localWaterGoal = 8;
+  let localPoseIdx = 0;
+  let poseOverride = 'auto';
+
+  let curSiteCat = 'neutral'; // 'neutral' | 'study' | 'distraction' | 'music'
+  let curSiteName = '';
+  let curGuard = 'normal';    // 'normal' | 'angry' | 'vibe'
+
+  function fmtSec(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const p = n => n < 10 ? '0' + n : '' + n;
+    return h > 0 ? (h + ':' + p(m) + ':' + p(r)) : (p(m) + ':' + p(r));
+  }
+
+  function nextAngryLine() {
+    if (timerStatus === 'paused' && (angryLineIdx % 2 === 1)) {
+      angryLineIdx++;
+      return ANGRY_PAUSED_LINES[angryPausedIdx++ % ANGRY_PAUSED_LINES.length];
+    }
+    return ANGRY_LINES[angryLineIdx++ % ANGRY_LINES.length];
+  }
+
+  function nextBreakLine() {
+    return BREAK_VIBE_LINES[breakVibeIdx++ % BREAK_VIBE_LINES.length].replace('__GREETING__', curGreeting || 'Hare Krishna!');
+  }
+
+  // Exact computeGuardMode() state machine from study_yaar v2.html
+  function computeLocalGuard() {
+    // 1. Break (short / long): ALWAYS chill with headphones on EVERY app/tab!
+    if (timerType !== 'focus') return 'vibe';
+    // 2. Focus (running OR paused): Sticky Angry Mode on distraction or music
+    const isUseless = (curSiteCat === 'distraction' || curSiteCat === 'music');
+    if (isUseless && (timerStatus === 'running' || timerStatus === 'paused')) return 'angry';
+    // 3. Manual pose override to vibe when calm
+    if (poseOverride === 'vibe') return 'vibe';
+    // 4. Idle or productive/neutral -> always calm normal
+    return 'normal';
+  }
+
+  function stopDialogueLoop() {
+    if (dlgInterval) {
+      clearInterval(dlgInterval);
+      dlgInterval = 0;
+    }
+    dlgLoopGuard = 'normal';
+  }
+
+  function syncDialogueLoop(guard) {
+    if (isDraggingNow || guard === 'normal') {
+      stopDialogueLoop();
+      return;
+    }
+    if (dlgInterval && dlgLoopGuard === guard) return;
+    stopDialogueLoop();
+    dlgLoopGuard = guard;
+    if (guard === 'angry') {
+      dlgInterval = setInterval(() => {
+        if (isDraggingNow || computeLocalGuard() !== 'angry') { stopDialogueLoop(); return; }
+        showBubble(nextAngryLine(), 'angry');
+      }, 5200);
+    } else if (guard === 'vibe') {
+      dlgInterval = setInterval(() => {
+        if (isDraggingNow || computeLocalGuard() !== 'vibe') { stopDialogueLoop(); return; }
+        showBubble(nextBreakLine(), 'chill');
+      }, 5800);
+    }
+  }
+
+  function swapCharPose(poseKey) {
+    const svg = svgMap[poseKey] || svgMap.focused || svgMap.idle || svgMap.normal;
+    if (svg && poseKey !== activePoseKey) {
+      activePoseKey = poseKey;
+      charEl.innerHTML = svg;
+    }
+  }
+
+  function triggerAnim(cls) {
+    charEl.classList.remove('is-boing', 'is-sip');
+    void charEl.offsetWidth;
+    charEl.classList.add(cls);
+    setTimeout(() => charEl.classList.remove(cls), 500);
+  }
+
+  function showBubble(txt, kind) {
+    if (!txt) return;
+    bubTxt.textContent = txt;
+    bub.classList.remove('is-angry', 'is-chill');
+    if (kind === 'angry') bub.classList.add('is-angry');
+    else if (kind === 'chill') bub.classList.add('is-chill');
+    bub.classList.add('is-show');
+    clearTimeout(bubTimer);
+    bubTimer = setTimeout(() => { bub.classList.remove('is-show'); }, 3000);
+  }
+
+  function renderSitePill(guard) {
+    const site = curSiteName;
+    if (guard === 'vibe' && timerType !== 'focus') {
+      siteEl.hidden = false;
+      siteEl.textContent = site ? ('🎵 Chill · ' + site) : '🎧 Chilling on break';
+      siteEl.className = 'is-music';
+    } else if (guard === 'angry') {
+      siteEl.hidden = false;
+      if (curSiteCat === 'music') {
+        siteEl.textContent = '🎵 Music · ' + (site || 'Distraction');
+      } else {
+        siteEl.textContent = '✕ Useless · ' + (site || 'Distraction');
+      }
+      siteEl.className = 'is-useless';
+    } else if (curSiteCat === 'study' && site) {
+      siteEl.hidden = false;
+      siteEl.textContent = '✓ Productive · ' + site;
+      siteEl.className = 'is-study';
+    } else if (curSiteCat === 'music' && site) {
+      siteEl.hidden = false;
+      siteEl.textContent = '🎵 ' + site;
+      siteEl.className = 'is-music';
+    } else {
+      siteEl.hidden = true;
+    }
+  }
+
+  function applyVisualGuard(triggerTransitionFeedback) {
+    const prevGuard = curGuard;
+    const nextGuard = computeLocalGuard();
+    curGuard = nextGuard;
+
+    const mode = isAlarming
+      ? 'alarm'
+      : (nextGuard === 'angry'
+        ? 'angry'
+        : (timerType !== 'focus' ? 'break' : (timerStatus === 'running' ? 'focus' : 'idle')));
+
+    root.dataset.guard = nextGuard;
+    root.dataset.mode = mode;
+    root.dataset.alarm = isAlarming ? '1' : '0';
+    modeTxt.textContent = isAlarming
+      ? 'DONE'
+      : (nextGuard === 'angry'
+        ? 'ALERT'
+        : (mode === 'focus' ? 'FOCUS' : (mode === 'break' ? 'BREAK' : 'IDLE')));
+
+    const autoPose = nextGuard === 'angry'
+      ? 'angry'
+      : (nextGuard === 'vibe' ? 'vibe' : (timerStatus === 'running' && timerType === 'focus' ? 'focused' : 'idle'));
+    const targetPose = nextGuard === 'angry' ? 'angry' : (poseOverride !== 'auto' ? poseOverride : autoPose);
+    swapCharPose(targetPose);
+    renderSitePill(nextGuard);
+    syncDialogueLoop(nextGuard);
+
+    if (triggerTransitionFeedback && nextGuard !== prevGuard) {
+      if (nextGuard === 'angry') {
+        triggerAnim('is-boing');
+        showBubble(nextAngryLine(), 'angry');
+      } else if (nextGuard === 'vibe') {
+        triggerAnim('is-boing');
+        showBubble(nextBreakLine(), 'chill');
+      } else if (prevGuard === 'angry' && curSiteCat === 'study') {
+        triggerAnim('is-boing');
+        showBubble('Nice! Back on track 📚', 'chill');
+      }
+    }
+  }
+
+  function send(cmd) {
+    try { if (window.OverlayBridge) window.OverlayBridge.onAction(cmd); } catch (_) {}
+  }
+
+  // Standalone 1-second timer tick if MainActivity was closed / swiped from Recents
+  setInterval(() => {
+    if (!isRunning) return;
+    if (Date.now() - lastMainSyncMs < 1800) return;
+    if (remSec > 0) {
+      remSec--;
+      clkEl.textContent = fmtSec(remSec);
+      if (totalSec > 0) {
+        const pct = Math.max(0, Math.min(100, ((totalSec - remSec) / totalSec) * 100));
+        progFill.style.width = pct.toFixed(1) + '%';
+      }
+    }
+  }, 1000);
+
+  window.__setOverlayDragging = function(isDrag) {
+    isDraggingNow = !!isDrag;
+    root.classList.toggle('is-dragging', isDraggingNow);
+    if (isDraggingNow) stopDialogueLoop();
+    else syncDialogueLoop(computeLocalGuard());
+  };
+
+  window.__setOverlayScale = function(sc, showHud, smooth) {
+    const s = Math.max(0.56, Math.min(1.35, Number(sc) || 1));
+    scaler.classList.toggle('is-smooth', !!smooth);
+    scaler.style.setProperty('--ov-scale', s.toFixed(4));
+    const bucket = s < 0.74 ? 'xs' : (s < 0.92 ? 'sm' : (s <= 1.10 ? 'md' : 'lg'));
+    root.dataset.size = bucket;
+    if (showHud) {
+      root.classList.add('is-resizing');
+      sizeHud.textContent = bucket.toUpperCase() + ' · ' + Math.round(s * 100) + '%';
+      sizeHud.classList.add('is-show');
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => {
+        sizeHud.classList.remove('is-show');
+        root.classList.remove('is-resizing');
+      }, 850);
+    }
+  };
+
+  // Instant foreground reaction powered by embedded Focus Guard v3.1.0 Extension Engine!
+  window.__onDirectMonitor = function(ev) {
+    if (!ev) return;
+    const classified = (window.StudyYaarFocusGuardEngine && typeof window.StudyYaarFocusGuardEngine.classifyAndroidEvent === 'function')
+      ? window.StudyYaarFocusGuardEngine.classifyAndroidEvent(ev)
+      : ev;
+    if (!classified || !classified.category) return;
+    curSiteCat = classified.category;
+    curSiteName = classified.site || '';
+    applyVisualGuard(true);
+  };
+
+  function toggleLocalFallback() {
+    if (Date.now() - lastMainSyncMs > 1800) {
+      if (timerStatus === 'running') {
+        timerStatus = 'paused';
+        isRunning = false;
+      } else {
+        timerStatus = 'running';
+        isRunning = true;
+      }
+      icoPlay.style.display = isRunning ? 'none' : 'block';
+      icoPause.style.display = isRunning ? 'block' : 'none';
+      playLbl.textContent = isRunning ? 'Pause' : 'Start';
+      applyVisualGuard(true);
+    }
+  }
+
+  resBtn.addEventListener('click', (e) => { e.stopPropagation(); send('resize_cycle'); });
+  playBtn.addEventListener('click', (e) => { e.stopPropagation(); send('toggle'); toggleLocalFallback(); });
+  clkEl.addEventListener('click', (e) => { e.stopPropagation(); send('toggle'); toggleLocalFallback(); });
+  alarmBtn.addEventListener('click', (e) => { e.stopPropagation(); send('toggle'); });
+  waterBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerAnim('is-sip');
+    send('drink');
+    if (Date.now() - lastMainSyncMs > 1800) {
+      localWater++;
+      wTxt.textContent = localWater + '/' + localWaterGoal;
+    }
+    showBubble('Hydrated! Keep glowing 💧', 'chill');
+  });
+  poseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerAnim('is-boing');
+    send('pose');
+    if (Date.now() - lastMainSyncMs > 1800) {
+      localPoseIdx = (localPoseIdx + 1) % POSE_LIST.length;
+      poseOverride = POSE_LIST[localPoseIdx];
+      poseBtn.textContent = POSE_ICONS[poseOverride] || '📖';
+      poseBtn.classList.toggle('is-alt', poseOverride !== 'auto');
+      applyVisualGuard(false);
+    }
+  });
+  charEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerAnim('is-boing');
+    const g = computeLocalGuard();
+    if (g === 'angry') showBubble(nextAngryLine(), 'angry');
+    else if (g === 'vibe') showBubble(nextBreakLine(), 'chill');
+    else showBubble(curGreeting, 'normal');
+  });
+  closeBtn.addEventListener('click', (e) => { e.stopPropagation(); stopDialogueLoop(); send('close'); });
+  popBtn.addEventListener('click', (e) => { e.stopPropagation(); send('open_app'); });
+
+  window.__applyOverlayState = function(s) {
+    if (!s) return;
+    lastMainSyncMs = Date.now();
+    if (s.svgMap && typeof s.svgMap === 'object') {
+      svgMap = Object.assign(svgMap, s.svgMap);
+    }
+
+    if (s.timerType) timerType = s.timerType;
+    else if (s.mode === 'break') timerType = 'short';
+    else if (s.mode === 'focus') timerType = 'focus';
+
+    if (s.timerStatus) timerStatus = s.timerStatus;
+    else timerStatus = s.running ? 'running' : 'idle';
+
+    isRunning = (timerStatus === 'running');
+    isAlarming = !!s.alarm;
+    if (typeof s.remSec === 'number') remSec = s.remSec;
+    if (typeof s.totalSec === 'number' && s.totalSec > 0) totalSec = s.totalSec;
+    if (typeof s.waterCount === 'number') localWater = s.waterCount;
+    if (typeof s.waterGoal === 'number' && s.waterGoal > 0) localWaterGoal = s.waterGoal;
+    if (s.poseOverride) poseOverride = s.poseOverride;
+    // Never let stale background MainActivity ticks overwrite live FocusMonitorService state!
+    if (curSiteCat === 'neutral' && typeof s.siteCat === 'string' && s.siteCat !== 'neutral') {
+      curSiteCat = s.siteCat;
+      curSiteName = s.siteName || '';
+    }
+
+    kindEl.textContent = s.name || 'Sakhi';
+    clkEl.textContent = s.clock || '25:00';
+    curGreeting = s.greeting || 'Hare Krishna!';
+
+    if (typeof s.pct === 'number' && !isNaN(s.pct)) {
+      progFill.style.width = Math.max(0, Math.min(100, s.pct)).toFixed(1) + '%';
+    }
+
+    if (s.poseOverride) {
+      poseBtn.textContent = POSE_ICONS[s.poseOverride] || '📖';
+      poseBtn.classList.toggle('is-alt', s.poseOverride !== 'auto');
+    }
+
+    if (isAlarming) {
+      alarmBtn.hidden = false;
+      playBtn.hidden = true;
+    } else {
+      alarmBtn.hidden = true;
+      playBtn.hidden = false;
+      icoPlay.style.display = isRunning ? 'none' : 'block';
+      icoPause.style.display = isRunning ? 'block' : 'none';
+      playLbl.textContent = isRunning ? 'Pause' : 'Start';
+    }
+
+    waterBtn.classList.toggle('is-ringing', !!s.waterRinging);
+    wTxt.textContent = s.waterCount > 0 ? (s.waterCount + '/' + (s.waterGoal || 8)) : 'Drink';
+
+    const prevGuard = curGuard;
+    applyVisualGuard(false);
+
+    if (s.svg && s.svgKey && s.svgKey !== lastSvgHash) {
+      lastSvgHash = s.svgKey;
+      const gNow = computeLocalGuard();
+      if (gNow === 'angry' && svgMap.angry) {
+        activePoseKey = 'angry';
+        charEl.innerHTML = svgMap.angry;
+      } else if (gNow === 'vibe' && svgMap.vibe) {
+        activePoseKey = 'vibe';
+        charEl.innerHTML = svgMap.vibe;
+      } else {
+        activePoseKey = s.poseForSvg || gNow;
+        charEl.innerHTML = s.svg;
+      }
+    } else if (!charEl.innerHTML && (svgMap.focused || svgMap.idle)) {
+      swapCharPose(curGuard === 'angry' ? 'angry' : (curGuard === 'vibe' ? 'vibe' : (isRunning ? 'focused' : 'idle')));
+    }
+
+    if (s.bubbleText && s.bubbleSeq && s.bubbleSeq !== lastBubbleSeq) {
+      lastBubbleSeq = s.bubbleSeq;
+      showBubble(s.bubbleText, s.bubbleKind || 'normal');
+    } else if (curGuard !== prevGuard) {
+      if (curGuard === 'angry') showBubble(nextAngryLine(), 'angry');
+      else if (curGuard === 'vibe') showBubble(nextBreakLine(), 'chill');
+    }
+  };
+})();
+</script>
+</body>
+</html>

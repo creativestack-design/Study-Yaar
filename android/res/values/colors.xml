@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sy_bg">#FFF7EA</color>
+    <color name="sy_ink">#2E1814</color>
+    <color name="sy_accent">#C91E5A</color>
+    <color name="sy_break">#2D6CB5</color>
+    <color name="sy_idle">#C75D3B</color>
+</resources>
